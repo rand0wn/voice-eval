@@ -31,14 +31,50 @@ def default_scenario_dir() -> Path:
     return Path.cwd() / "scenarios"
 
 
+def _resolve_scenario_path(name: str, directory: Path) -> Path:
+    """Resolve a scenario name to its file path, checking both .yaml and .yml.
+
+    Raises FileNotFoundError if the scenario does not exist.
+    Raises ValueError if both .yaml and .yml variants exist (ambiguity).
+    """
+    yaml_path = directory / f"{name}.yaml"
+    yml_path = directory / f"{name}.yml"
+    if yaml_path.is_file() and yml_path.is_file():
+        raise ValueError(
+            f"Ambiguous scenario name {name!r}: both {yaml_path.name} and {yml_path.name} "
+            "exist. Remove one to resolve."
+        )
+    if yaml_path.is_file():
+        return yaml_path
+    if yml_path.is_file():
+        return yml_path
+    raise FileNotFoundError(f"Scenario not found: {name}")
+
+
 def load_scenario(name: str, directory: Path | None = None) -> Scenario:
     directory = directory or default_scenario_dir()
-    path = directory / f"{name}.yaml"
-    if not path.is_file():
-        raise FileNotFoundError(f"Scenario not found: {name}")
+    path = _resolve_scenario_path(name, directory)
     return Scenario.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
 def list_scenarios(directory: Path | None = None) -> list[str]:
     directory = directory or default_scenario_dir()
-    return sorted(path.stem for path in directory.glob("*.yaml"))
+    # Collect all .yaml and .yml stems, flagging duplicates
+    seen: dict[str, list[Path]] = {}
+    for ext in ("*.yaml", "*.yml"):
+        for path in directory.glob(ext):
+            stem = path.stem
+            seen.setdefault(stem, []).append(path)
+
+    # Build the sorted list, raising on duplicates
+    result: list[str] = []
+    for stem in sorted(seen):
+        paths = seen[stem]
+        if len(paths) > 1:
+            names = ", ".join(p.name for p in paths)
+            raise ValueError(
+                f"Duplicate scenario stem {stem!r}: found {names}. "
+                "Remove one to resolve."
+            )
+        result.append(stem)
+    return result
