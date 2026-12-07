@@ -53,7 +53,7 @@ voice-eval = "voice_agent_eval_lab.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-voice_agent_eval_lab = ["scenario_data/*.yaml"]
+voice_agent_eval_lab = ["scenario_data/*.yaml", "scenario_data/*.yml"]
 
 [tool.setuptools.dynamic]
 version = { attr = "voice_agent_eval_lab.__version__" }

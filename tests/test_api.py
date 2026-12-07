@@ -60,3 +60,35 @@ def test_list_scenarios():
     response = TestClient(app).get("/scenarios")
     assert response.status_code == 200
     assert "basic_booking" in response.json()
+
+
+def test_api_supports_yml_scenarios_and_rejects_ambiguity(tmp_path, monkeypatch):
+    scenarios = tmp_path / "scenarios"
+    scenarios.mkdir()
+    (scenarios / "alpha.yml").write_text(
+        "id: alpha\ntitle: Alpha\nturns:\n  - user: Hello\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VOICE_EVAL_SCENARIO_DIR", str(scenarios))
+    monkeypatch.setenv("VOICE_EVAL_REPORT_DIR", str(tmp_path / "reports"))
+    client = TestClient(app)
+
+    listed = client.get("/scenarios")
+    assert listed.status_code == 200
+    assert listed.json() == ["alpha"]
+
+    created = client.post("/runs", json={"scenario": "alpha", "adapter": "cascade"})
+    assert created.status_code == 201
+    assert created.json()["scenario_id"] == "alpha"
+
+    (scenarios / "alpha.yaml").write_text(
+        "id: alpha_yaml\ntitle: Alpha YAML\nturns:\n  - user: Hello\n",
+        encoding="utf-8",
+    )
+    ambiguous_list = client.get("/scenarios")
+    assert ambiguous_list.status_code == 400
+    assert "Ambiguous scenario 'alpha'" in ambiguous_list.json()["detail"]
+
+    ambiguous_run = client.post("/runs", json={"scenario": "alpha", "adapter": "cascade"})
+    assert ambiguous_run.status_code == 400
+    assert "Ambiguous scenario 'alpha'" in ambiguous_run.json()["detail"]
