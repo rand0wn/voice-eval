@@ -149,3 +149,16 @@ def test_defaults_preserve_the_existing_success_behavior(monkeypatch, tmp_path):
         "--output",
         str(tmp_path),
     )
+
+
+def test_cli_runs_yml_scenario_by_name(monkeypatch, tmp_path):
+    scenarios = tmp_path / "scenarios"
+    scenarios.mkdir()
+    (scenarios / "custom_yml.yml").write_text(
+        "id: custom_yml\ntitle: Custom\nturns:\n  - user: Hello\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("VOICE_EVAL_SCENARIO_DIR", str(scenarios))
+    reports = tmp_path / "reports"
+    run_cli(monkeypatch, "run", "--scenario", "custom_yml", "--adapter", "cascade", "--output", str(reports))
+    assert list(reports.glob("*.json"))

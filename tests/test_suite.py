@@ -58,3 +58,10 @@ def test_suite_rejects_invalid_yaml_and_duplicate_ids(tmp_path):
     (duplicate / "b.yaml").write_text(SCENARIO.format(id="same"))
     with pytest.raises(ValueError, match="Duplicate scenario id 'same'"):
         run_suite("cascade", duplicate)
+
+    ambiguous = tmp_path / "ambiguous"
+    ambiguous.mkdir()
+    (ambiguous / "same.yaml").write_text(SCENARIO.format(id="first"))
+    (ambiguous / "same.yml").write_text(SCENARIO.format(id="second"))
+    with pytest.raises(ValueError, match="Ambiguous scenario 'same'"):
+        run_suite("cascade", ambiguous)

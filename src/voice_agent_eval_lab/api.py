@@ -64,7 +64,10 @@ def get_compare(compare_id: str) -> CompareReport:
 
 @app.get("/scenarios")
 def get_scenarios() -> list[str]:
-    return list_scenarios()
+    try:
+        return list_scenarios()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/health")

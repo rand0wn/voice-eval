@@ -4,12 +4,10 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
-import yaml
-
 from .adapters import get_adapter
 from .grading import evaluate
 from .models import CompareReport, RunReport, Scenario, SuiteReport
-from .scenarios import default_scenario_dir, load_scenario
+from .scenarios import default_scenario_dir, load_scenario, load_scenario_file, scenario_files
 
 
 def _run_scenario(
@@ -81,9 +79,7 @@ def run_suite(
     directory = scenario_directory or default_scenario_dir()
     if not directory.is_dir():
         raise ValueError(f"Scenario directory does not exist: {directory}")
-    paths = sorted(
-        (*directory.glob("*.yaml"), *directory.glob("*.yml")), key=lambda path: path.name
-    )
+    paths = scenario_files(directory)
     if not paths:
         raise ValueError(f"Scenario directory contains no YAML files: {directory}")
 
@@ -91,7 +87,7 @@ def run_suite(
     ids: set[str] = set()
     for path in paths:
         try:
-            scenario = Scenario.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+            scenario = load_scenario_file(path)
         except Exception as exc:
             raise ValueError(f"Invalid scenario file {path}: {exc}") from exc
         if scenario.id in ids:
