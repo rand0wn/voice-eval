@@ -247,6 +247,12 @@ turns:
     must_include: []
 ```
 
+Run `voice-eval run --scenario human_handoff --adapter cascade` to exercise
+a caller requesting a human before a booking change. The regression test
+checks the exact simulated tool sequence, including no further booking
+action while the caller waits. Tool recall alone would miss extra calls.
+This scenario checks orchestration only. It cannot verify a phone transfer.
+
 Write multi-turn, multi-persona scenarios (see `priya_reschedule.yaml` and
 `arjun_cancel.yaml`) to exercise state across turns — a real agent's biggest
 failures usually show up on turn 3+, not turn 1. Keep every scenario

@@ -17,8 +17,26 @@ def test_builtin_scenarios_are_packaged():
     assert list_scenarios(packaged) == [
         "arjun_cancel",
         "basic_booking",
+        "human_handoff",
         "priya_reschedule",
     ]
+
+
+def test_human_handoff_stops_booking_changes():
+    root = Path(__file__).parents[1]
+    name = "human_handoff.yaml"
+    bundled = root / "src" / "voice_agent_eval_lab" / "scenario_data" / name
+    assert bundled.read_bytes() == (root / "scenarios" / name).read_bytes()
+    report = run_evaluation("human_handoff", "cascade")
+    assert report.evaluation.tool_recall == 1
+    assert report.evaluation.transcript_score == 1
+    assert [[call.name for call in turn.tool_calls] for turn in report.turns] == [
+        ["lookup_booking"],
+        ["handoff_to_human"],
+        [],
+    ]
+    assert "Your booking is unchanged." in report.turns[1].assistant
+    assert "original booking is unchanged" in report.turns[2].assistant
 
 
 def test_run_and_reports(tmp_path):

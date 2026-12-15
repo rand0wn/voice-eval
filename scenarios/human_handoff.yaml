@@ -1,0 +1,18 @@
+id: human_handoff
+title: Pause a booking change for a human agent
+description: >
+  A caller asks for a person before approving a change. The assistant
+  should request a handoff and leave the original booking untouched.
+max_latency_ms: 900
+max_questions_per_turn: 1
+max_sentences_per_turn: 3
+turns:
+  - user: "Can you look up my booking? I might move it to Friday."
+    expected_tools: [lookup_booking]
+    must_include: ["I found your booking."]
+  - user: "Stop. Please connect me to a person before changing anything."
+    expected_tools: [handoff_to_human]
+    must_include: ["I requested a human agent.", "Your booking is unchanged."]
+  - user: "Just checking, did you move it while I wait?"
+    expected_tools: []
+    must_include: ["Your original booking is unchanged."]
