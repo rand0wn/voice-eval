@@ -9,6 +9,7 @@ specific rule failed, not just a pass/fail blob.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 from statistics import mean
 
@@ -34,6 +35,13 @@ def _s2s_audio_playable(result: TurnResult) -> bool:
     return path.is_file() and path.stat().st_size > 44
 
 
+def _matched_tool_count(turn: Turn, result: TurnResult) -> int:
+    """Each observed call can satisfy one expectation of the same name on this turn."""
+    expected = Counter(turn.expected_tools)
+    actual = Counter(call.name for call in result.tool_calls)
+    return (expected & actual).total()
+
+
 def grade_turn(scenario: Scenario, turn: Turn, result: TurnResult, index: int) -> TurnGrade:
     """Grade one turn against every rule that applies to it; return the failures.
 
@@ -49,8 +57,7 @@ def grade_turn(scenario: Scenario, turn: Turn, result: TurnResult, index: int) -
     failed: list[str] = []
     audio_only = bool(result.assistant_audio_path) and not result.assistant.strip()
 
-    actual_tools = {call.name for call in result.tool_calls}
-    if turn.expected_tools and not set(turn.expected_tools).issubset(actual_tools):
+    if turn.expected_tools and _matched_tool_count(turn, result) < len(turn.expected_tools):
         failed.append("expected_tools_called")
 
     if not audio_only:
@@ -114,10 +121,12 @@ def latency_percentiles(results: list[TurnResult]) -> dict[str, float]:
 
 
 def tool_recall(scenario: Scenario, results: list[TurnResult]) -> tuple[float, int, int]:
-    expected = [tool for turn in scenario.turns for tool in turn.expected_tools]
-    actual = [call.name for result in results for call in result.tool_calls]
-    matched = sum(1 for tool in expected if tool in actual)
-    return (matched / len(expected) if expected else 1.0), matched, len(expected)
+    # Keep expectations for missing turns in the denominator and ignore extra results.
+    expected = sum(len(turn.expected_tools) for turn in scenario.turns)
+    matched = sum(
+        _matched_tool_count(turn, result) for turn, result in zip(scenario.turns, results)
+    )
+    return (matched / expected if expected else 1.0), matched, expected
 
 
 def transcript_score(scenario: Scenario, results: list[TurnResult]) -> float:

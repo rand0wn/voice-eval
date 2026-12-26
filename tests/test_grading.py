@@ -1,5 +1,7 @@
+import pytest
+
 from voice_agent_eval_lab.adapters import MockCascadeAdapter, MockDegradedAdapter
-from voice_agent_eval_lab.grading import evaluate, grade_turn
+from voice_agent_eval_lab.grading import evaluate, grade_turn, tool_recall
 from voice_agent_eval_lab.models import Scenario, ToolCall, Turn, TurnResult
 from voice_agent_eval_lab.scenarios import load_scenario
 
@@ -31,6 +33,53 @@ def test_missing_tool_call_fails_that_turns_grade():
     evaluation = evaluate(scenario, results)
     assert "expected_tools_called" in evaluation.turn_grades[0].failed_rules
     assert evaluation.turn_grades[0].score < 1.0
+
+
+@pytest.mark.parametrize(
+    "expected, observed, recall",
+    [
+        ([["lookup"], ["lookup"]], [["lookup"], []], (0.5, 1, 2)),
+        ([["lookup"], ["book"]], [["book"], ["lookup"]], (0.0, 0, 2)),
+        ([["lookup", "book"], ["lookup"]], [["lookup", "lookup", "book"], []], (2 / 3, 2, 3)),
+        ([["lookup"], ["book"]], [["lookup", "book"]], (0.5, 1, 2)),
+        ([["lookup"]], [[], ["lookup"]], (0.0, 0, 1)),
+        ([["lookup", "book"]], [["book", "lookup", "lookup"]], (1.0, 2, 2)),
+        ([[]], [["lookup"]], (1.0, 0, 0)),
+    ],
+    ids=["repeated", "swapped", "uneven-turns", "missing-turn", "extra-turn", "extra-call", "no-expectations"],
+)
+def test_tool_recall_matches_calls_on_their_own_turn(expected, observed, recall):
+    scenario = Scenario(
+        id="tools",
+        title="Tool recall",
+        turns=[Turn(user="Hi", expected_tools=names) for names in expected],
+    )
+    results = [
+        TurnResult(
+            user="Hi",
+            assistant="Done",
+            latency_ms=10,
+            tool_calls=[ToolCall(name=name) for name in names],
+        )
+        for names in observed
+    ]
+    assert tool_recall(scenario, results) == recall
+
+
+def test_repeated_tool_on_one_turn_requires_separate_calls():
+    turn = Turn(user="Check both dates", expected_tools=["lookup", "lookup"])
+    scenario = Scenario(id="dates", title="Compare dates", turns=[turn])
+    results = MockCascadeAdapter().execute(scenario)
+    complete = evaluate(scenario, results)
+    assert complete.tool_recall == 1.0
+    assert complete.turn_grades[0].failed_rules == []
+
+    results[0].tool_calls.pop()
+    evaluation = evaluate(scenario, results)
+    assert evaluation.tool_recall == 0.5
+    assert evaluation.details["tools_matched"] == 1
+    assert evaluation.details["tools_expected"] == 2
+    assert evaluation.turn_grades[0].failed_rules == ["expected_tools_called"]
 
 
 def test_degraded_adapter_exposes_multiple_failure_types():
