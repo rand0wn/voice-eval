@@ -27,8 +27,7 @@ def scenario() -> Scenario:
 class FakeS2SClient(S2SPipelineAdapter):
     name = "fake-s2s"
 
-    def __init__(self, audio_bytes: bytes = b"\x00" * 200) -> None:
-        self._audio_bytes = audio_bytes
+    def __init__(self) -> None:
         self.seen_paths: list[Path] = []
 
     def run_turn(self, user_audio_path: Path) -> S2STurnObservation:
@@ -38,7 +37,7 @@ class FakeS2SClient(S2SPipelineAdapter):
             tool_calls=[ToolCall(name="check_availability", arguments={})],
             time_to_first_audio_byte_ms=120,
             assistant_audio_ms=900,
-            audio_bytes=self._audio_bytes,
+            audio_bytes=user_audio_path.read_bytes(),
             session_metadata={"provider": "fake"},
         )
 

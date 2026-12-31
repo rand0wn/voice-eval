@@ -1,3 +1,5 @@
+import pytest
+
 from voice_agent_eval_lab.adapters import MockCascadeAdapter, MockDegradedAdapter
 from voice_agent_eval_lab.grading import evaluate, grade_turn
 from voice_agent_eval_lab.models import Scenario, ToolCall, Turn, TurnResult
@@ -50,10 +52,44 @@ def test_degraded_adapter_exposes_multiple_failure_types():
     }.issubset(evaluation.turn_grades[0].failed_rules)
 
 
-def test_s2s_turn_with_playable_audio_and_no_transcript_skips_text_rules(tmp_path):
+def _pcm_wav(frames=3, channels=1):
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((channels, 2, 16_000, 0, "NONE", ""))
+        wav.writeframes(b"\x01\x00" * frames * channels)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"not audio" * 20, id="non-wav"),
+        pytest.param(_pcm_wav()[:30], id="truncated-header"),
+        pytest.param(_pcm_wav()[:44], id="header-only"),
+        pytest.param(_pcm_wav(frames=0) + b"\x00" * 8, id="zero-frames-with-padding"),
+        pytest.param(_pcm_wav()[:-1], id="truncated-final-frame"),
+        pytest.param(_pcm_wav(channels=3), id="unsupported-channels"),
+    ],
+)
+def test_unplayable_audio_fails_without_exposing_contents(tmp_path, data):
+    scenario = Scenario(id="s2s", title="S2S", turns=[Turn(user="Hi")])
+    wav = tmp_path / "bot.wav"
+    wav.write_bytes(data)
+    result = TurnResult(user="Hi", assistant="", latency_ms=100, assistant_audio_path=str(wav))
+
+    grade = grade_turn(scenario, scenario.turns[0], result, 0)
+
+    assert grade.failed_rules == ["assistant_audio_playable"]
+
+
+@pytest.mark.parametrize("channels", [1, 2])
+def test_s2s_turn_with_playable_audio_and_no_transcript_skips_text_rules(tmp_path, channels):
     scenario = Scenario(id="s2s", title="S2S", turns=[Turn(user="Hi", expected_tools=["book"])])
     wav = tmp_path / "bot.wav"
-    wav.write_bytes(b"\x00" * 200)
+    wav.write_bytes(_pcm_wav(frames=1, channels=channels))
     result = TurnResult(
         user="Hi",
         assistant="",
@@ -84,7 +120,7 @@ def test_s2s_time_to_first_audio_byte_budget(tmp_path):
         id="s2s3", title="S2S", turns=[Turn(user="Hi")], max_time_to_first_audio_byte_ms=100
     )
     wav = tmp_path / "bot.wav"
-    wav.write_bytes(b"\x00" * 200)
+    wav.write_bytes(_pcm_wav())
     result = TurnResult(
         user="Hi",
         assistant="",
@@ -93,4 +129,4 @@ def test_s2s_time_to_first_audio_byte_budget(tmp_path):
         time_to_first_audio_byte_ms=500,
     )
     grade = grade_turn(scenario, scenario.turns[0], result, 0)
-    assert "time_to_first_audio_byte_budget" in grade.failed_rules
+    assert grade.failed_rules == ["time_to_first_audio_byte_budget"]
