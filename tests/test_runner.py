@@ -3,19 +3,20 @@ from pathlib import Path
 
 import pytest
 
-from voice_agent_eval_lab.scenarios import list_scenarios
 from voice_agent_eval_lab.runner import (
     compare_evaluation,
     run_evaluation,
     write_compare_reports,
     write_reports,
 )
+from voice_agent_eval_lab.scenarios import list_scenarios
 
 
 def test_builtin_scenarios_are_packaged():
     packaged = Path(__file__).parents[1] / "src" / "voice_agent_eval_lab" / "scenario_data"
     assert list_scenarios(packaged) == [
         "arjun_cancel",
+        "barge_in",
         "basic_booking",
         "priya_reschedule",
     ]

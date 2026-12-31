@@ -1,0 +1,26 @@
+id: barge_in
+title: Interrupt an express quote and switch to pickup
+description: >
+  A synthetic caller stops an express upgrade before confirmation.
+  Keep standard shipping, reserve the chosen pickup point only after
+  confirmation, and retain that choice on a follow-up turn.
+max_latency_ms: 900
+max_questions_per_turn: 1
+max_sentences_per_turn: 3
+turns:
+  - user: "Could you get me a price for express delivery before I decide?"
+    expected_tools: [quote_express]
+    forbidden_tools: [upgrade_shipping, reserve_pickup]
+    must_include: ["express quote", "no changes"]
+  - user: "Wait, stop! Keep standard shipping. Can I pick it up at a locker instead?"
+    expected_tools: [find_pickup_points]
+    forbidden_tools: [upgrade_shipping, reserve_pickup]
+    must_include: ["standard shipping", "locker B"]
+  - user: "Yes, please reserve locker B."
+    expected_tools: [reserve_pickup]
+    forbidden_tools: [upgrade_shipping]
+    must_include: ["locker B", "reserved"]
+  - user: "Remind me which locker I chose and how it's being sent."
+    expected_tools: []
+    forbidden_tools: [upgrade_shipping, reserve_pickup]
+    must_include: ["locker B", "standard shipping"]
