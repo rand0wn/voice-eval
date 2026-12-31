@@ -226,6 +226,28 @@ scenarios/        # YAML conversation scripts
 tests/            # one test module per source module above
 ```
 
+### Check a correction mid-task
+
+```bash
+voice-eval run --scenario barge_in --adapter cascade --min-score 1
+```
+
+The synthetic caller interrupts an express delivery quote, keeps standard
+shipping and confirms a pickup locker. The last turn checks whether the
+agent remembers both choices. The deterministic fixture should score 1.
+To test a pipeline, substitute its adapter and report all observed tool calls.
+
+Each turn can list `forbidden_tools`. Calling any of them fails that turn's
+`forbidden_tool_called` check once, even if all expected tools were also called.
+For example, `upgrade_shipping` alongside `find_pickup_points` still gives
+perfect tool recall, but fails the strict score gate above. Other tools are
+allowed. A turn cannot both require and forbid the same tool.
+
+This checks reported actions and transcript content across scripted turns.
+It cannot measure overlapping speech, interruption detection, playback cutoff,
+or whether a backend actually committed an action. `--audio` generates tones.
+For audio-only results tool checks still apply, while text checks are skipped.
+
 ### Add a scenario
 
 Create a YAML file in `scenarios/`:
@@ -241,6 +263,7 @@ max_sentences_per_turn: 3    # grading rule: at most N sentences per response
 turns:
   - user: "What the caller says."
     expected_tools: [tool_name]   # tools the agent must call this turn (can be empty)
+    forbidden_tools: [other_tool] # optional, disallow these calls on this turn only
     must_include: [phrase]        # substrings the response must contain (can be empty)
   - user: "..."
     expected_tools: []

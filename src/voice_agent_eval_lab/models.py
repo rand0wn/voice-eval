@@ -3,7 +3,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class AdapterKind(str, Enum):
@@ -16,6 +16,14 @@ class Turn(BaseModel):
     user: str
     expected_tools: list[str] = Field(default_factory=list)
     must_include: list[str] = Field(default_factory=list)
+    forbidden_tools: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_tool_rules(self) -> Turn:
+        overlap = set(self.expected_tools).intersection(self.forbidden_tools)
+        if overlap:
+            raise ValueError(f"Tools cannot be both expected and forbidden: {', '.join(sorted(overlap))}")
+        return self
 
 
 class Scenario(BaseModel):

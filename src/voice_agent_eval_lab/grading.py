@@ -52,6 +52,8 @@ def grade_turn(scenario: Scenario, turn: Turn, result: TurnResult, index: int) -
     actual_tools = {call.name for call in result.tool_calls}
     if turn.expected_tools and not set(turn.expected_tools).issubset(actual_tools):
         failed.append("expected_tools_called")
+    if actual_tools.intersection(turn.forbidden_tools):
+        failed.append("forbidden_tool_called")
 
     if not audio_only:
         for phrase in turn.must_include:
@@ -84,12 +86,11 @@ def grade_turn(scenario: Scenario, turn: Turn, result: TurnResult, index: int) -
             if result.time_to_first_audio_byte_ms > scenario.max_time_to_first_audio_byte_ms:
                 failed.append("time_to_first_audio_byte_budget")
 
+    tool_checks = int(bool(turn.expected_tools)) + int(bool(turn.forbidden_tools))
     if audio_only:
-        rules_checked = 1 + (1 if turn.expected_tools else 0) + audio_checks
+        rules_checked = 1 + tool_checks + audio_checks
     else:
-        rules_checked = (
-            5 + (1 if turn.expected_tools else 0) + (1 if turn.must_include else 0) + audio_checks
-        )
+        rules_checked = 5 + tool_checks + (1 if turn.must_include else 0) + audio_checks
     score = 1.0 - (len(failed) / rules_checked) if rules_checked else 1.0
     return TurnGrade(index=index, score=round(max(0.0, score), 4), failed_rules=failed)
 
