@@ -91,8 +91,9 @@ MyRealtimeAdapter)` or a `voice_agent_eval_lab.adapters` entry point (see
 audio (in either mode):
 
 - **`assistant_audio_playable`** — the turn's `assistant_audio_path` must
-  point at a WAV file that actually contains sample data (more than a bare
-  44-byte header). This is the audio-mode equivalent of "did it respond".
+  point to a mono or stereo PCM WAV with a positive sample rate and 1–4 bytes
+  per sample. The grader checks that at least one frame is declared and that
+  the last declared frame is readable. It does not check speech or loudness.
 - **`time_to_first_audio_byte_budget`** — only checked when the scenario sets
   `max_time_to_first_audio_byte_ms` and the turn reports
   `time_to_first_audio_byte_ms`; fails when the observed value exceeds the

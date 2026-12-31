@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from statistics import mean
+from wave import Error as WaveError
+from wave import open as open_wave
 
 from .models import Evaluation, Scenario, Turn, TurnGrade, TurnResult
 
@@ -23,15 +25,25 @@ def _sentence_count(text: str) -> int:
 
 
 def _s2s_audio_playable(result: TurnResult) -> bool:
-    """A native S2S turn is only gradeable as "responded" if its audio exists.
-
-    A WAV header alone (44 bytes) is not a response; require some sample
-    data past the header before treating the turn as having produced audio.
-    """
+    """Require a readable mono or stereo PCM WAV with complete sample data."""
     if not result.assistant_audio_path:
         return False
     path = Path(result.assistant_audio_path)
-    return path.is_file() and path.stat().st_size > 44
+    try:
+        if not path.is_file():
+            return False
+        with open_wave(str(path), "rb") as wav:
+            channels, width, rate, frames, compression, _ = wav.getparams()
+            if compression != "NONE" or channels not in (1, 2) or width not in (1, 2, 3, 4):
+                return False
+            if rate <= 0 or frames == 0:
+                return False
+            # The header can overstate the length. Check the last frame without
+            # reading an entire recording into memory.
+            wav.setpos(frames - 1)
+            return len(wav.readframes(1)) == channels * width
+    except (EOFError, OSError, RuntimeError, WaveError):
+        return False
 
 
 def grade_turn(scenario: Scenario, turn: Turn, result: TurnResult, index: int) -> TurnGrade:
