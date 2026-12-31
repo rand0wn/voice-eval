@@ -169,6 +169,37 @@ asciinema play docs/voice-eval-demo.cast
 
 Regenerate it with `scripts/record-demo.sh` whenever the CLI output changes.
 
+### Check for regressions against a saved baseline
+
+Save the JSON from an accepted run of `voice-eval suite --adapter cascade` as
+`baseline.json`. Restore that artifact in CI, keep the scenario IDs and adapter
+name stable, and run the following in a clean workspace:
+
+```bash
+voice-eval suite --adapter cascade --output current
+voice-eval diff baseline.json current/*_suite.json \
+  --max-score-drop 0.02 --max-tool-recall-drop 0 --max-p95-increase-ms 100 \
+  --output changes
+```
+
+Archive `changes/diff.json` and `changes/diff.md` even if the step fails.
+The same command accepts two single-run reports. Use two reports of the same
+kind from `run` or `suite`, either unversioned (the original schema) or with
+integer `schema_version: 1`. The diff reads local files and includes identifiers
+and metrics only. It does not replay the calls.
+
+Each matching scenario ID and adapter pair gets its own gates. Changes are current
+minus baseline. A score drop from 0.90 to 0.88 is exactly 0.02 and passes the
+limit above. Any tool recall drop or a P95 increase over 100 ms fails. Omit a
+limit for a report-only metric. Newly added and missing pairs are listed separately
+and do not count as regressions. Check those lists for unintended coverage changes.
+
+Exit status is 0 for a passing comparison, 1 for a breached limit and 2 for
+invalid input or no overlapping pairs. With no overlap the reports still list
+coverage changes. A single observed difference does not establish statistical
+significance. Repeat measurements under comparable conditions before drawing
+conclusions about live providers.
+
 ## Run the API
 
 ```bash

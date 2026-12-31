@@ -1,15 +1,16 @@
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
 
 from . import __version__
 from .adapters import available_adapters
+from .baseline import diff_markdown, diff_reports
 from .models import RunReport
-
 from .runner import (
-    comparison_markdown,
     compare_evaluation,
+    comparison_markdown,
     markdown,
     run_evaluation,
     run_suite,
@@ -122,6 +123,34 @@ def _suite(args: argparse.Namespace) -> None:
     _enforce_gates(report.runs, args)
 
 
+def _diff(args: argparse.Namespace) -> None:
+    limits = {
+        "overall_score": args.max_score_drop,
+        "tool_recall": args.max_tool_recall_drop,
+        "p95_ms": args.max_p95_increase_ms,
+    }
+    try:
+        report = diff_reports(args.baseline, args.current, limits)
+        paths = [args.output / name for name in ("diff.json", "diff.md")]
+        if any(p.exists() and p.samefile(src) for p in paths for src in (args.baseline, args.current)):
+            raise ValueError("Choose an output directory that does not overwrite either input")
+        args.output.mkdir(parents=True, exist_ok=True)
+        text = diff_markdown(report)
+        paths[0].write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+        paths[1].write_text(text, encoding="utf-8")
+    except (OSError, ValueError) as exc:
+        print(f"Cannot compare reports: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
+    print(text)
+    print(f"Wrote {paths[0]} and {paths[1]}")
+    if not report["matched"]:
+        print("No matching scenario/adapter pairs", file=sys.stderr)
+        raise SystemExit(2)
+    if any(row["failures"] for row in report["matched"]):
+        print("Regression gate failed", file=sys.stderr)
+        raise SystemExit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Simulate and grade voice pipelines")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -176,6 +205,15 @@ def main() -> None:
     suite_parser.add_argument("--audio-mode", choices=["text", "s2s"], default="text")
     _add_gates(suite_parser)
     suite_parser.set_defaults(func=_suite)
+
+    diff_parser = sub.add_parser("diff", help="Compare two saved run or suite JSON reports")
+    diff_parser.add_argument("baseline", type=Path)
+    diff_parser.add_argument("current", type=Path)
+    diff_parser.add_argument("--output", type=Path, default=Path("reports"))
+    diff_parser.add_argument("--max-score-drop", type=_ratio, help="allowed absolute score drop")
+    diff_parser.add_argument("--max-tool-recall-drop", type=_ratio, help="allowed recall drop")
+    diff_parser.add_argument("--max-p95-increase-ms", type=_non_negative, help="allowed P95 increase")
+    diff_parser.set_defaults(func=_diff)
 
     args = parser.parse_args()
     args.func(args)
